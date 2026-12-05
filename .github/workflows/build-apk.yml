@@ -8,6 +8,11 @@ on:
         required: false
         default: ""
         type: string
+      release_notes:
+        description: "更新说明，例如：修复封面不显示；换行请写 \\n；留空则用默认文案"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -73,12 +78,45 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/release/app-release.apk artifacts/yunduoTV.${{ steps.package-version.outputs.version }}.apk
 
+      - name: Prepare release notes
+        id: release-notes
+        env:
+          INPUT_NOTES: ${{ inputs.release_notes }}
+          RESOLVED_VERSION: ${{ steps.package-version.outputs.version }}
+        run: |
+          APK_FILE="artifacts/yunduoTV.$RESOLVED_VERSION.apk"
+          APK_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          APK_SIZE=$(stat -c%s "$APK_FILE")
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          NOTES="$INPUT_NOTES"
+          if [ -z "$NOTES" ]; then
+            NOTES="Automated release for version v$RESOLVED_VERSION."
+          fi
+          {
+            echo "release_notes<<EOF"
+            printf '%b' "$NOTES"
+            echo
+            echo
+            echo "SHA-256: $APK_SHA256"
+            echo "文件大小： $APK_SIZE 字节"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record APK checksum in package.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.sha256='${{ steps.release-notes.outputs.apk_sha256 }}';p.apkSize=${{ steps.release-notes.outputs.apk_size }};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+          git add package.json
+          git diff --cached --quiet || (git commit -m "chore: record APK sha256 for v${{ steps.package-version.outputs.version }}" && git push)
+
       - name: Create Release and Upload APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.package-version.outputs.version }}
           name: Release v${{ steps.package-version.outputs.version }}
-          body: Automated release for version v${{ steps.package-version.outputs.version }}.
+          body: ${{ steps.release-notes.outputs.release_notes }}
           draft: false
           prerelease: false
           files: artifacts/yunduoTV.${{ steps.package-version.outputs.version }}.apk
