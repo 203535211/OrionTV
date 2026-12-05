@@ -243,7 +243,7 @@ function CustomScrollView<T extends CustomScrollViewItem>({
         windowSize={FLAT_LIST_WINDOW_SIZE}
         maxToRenderPerBatch={FLAT_LIST_MAX_TO_RENDER_PER_BATCH}
         initialNumToRender={effectiveColumns * 3}
-        removeClippedSubviews
+        removeClippedSubviews={false}
         contentContainerStyle={styles.listContent}
         columnWrapperStyle={styles.rowContainer}
         onScroll={handleScroll}

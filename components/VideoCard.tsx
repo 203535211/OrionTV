@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, forwardRef, memo } fro
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   TouchableOpacity,
   Pressable,
@@ -9,7 +10,6 @@ import {
   Animated,
   Platform,
 } from "react-native";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Star, Play } from "lucide-react-native";
 import { PlayRecordManager } from "@/services/storage";
@@ -42,8 +42,6 @@ export interface VideoCardProps extends React.ComponentProps<typeof TouchableOpa
 // TV 端固定卡片尺寸（原 VideoCard.tv.tsx 的常量，useResponsiveLayout 的 TV 端也是同值）
 const TV_CARD_WIDTH = 160;
 const TV_CARD_HEIGHT = 240;
-// 海报模糊占位（中性灰 blurhash），图片加载前不白闪
-const POSTER_PLACEHOLDER = "L6PZfSi_.AyE_3t7t7R**0o#DgR4";
 
 /**
  * TV 焦点逻辑（独立 hook，不与其他端耦合）
@@ -282,10 +280,7 @@ const VideoCard = memo(
           <Image
             source={{ uri: api.getImageProxyUrl(poster) }}
             style={styles.poster}
-            cachePolicy="memory-disk"
-            placeholder={POSTER_PLACEHOLDER}
-            contentFit="cover"
-            transition={200}
+            resizeMode="cover"
           />
 
           {/* 手机端：常驻左上角“继续”角标 */}
