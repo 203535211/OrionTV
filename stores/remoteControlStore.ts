@@ -63,7 +63,7 @@ export const useRemoteControlStore = create<RemoteControlState>((set, get) => ({
         Toast.show({
           type: 'error',
           text1: '需要连接 Wi-Fi',
-          text2: '请先开启无线网络，再重新开启远程输入',
+          text2: '请先连接 Wi-Fi 再重试',
           visibilityTime: 4000,
         });
       }
