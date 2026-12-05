@@ -139,7 +139,7 @@ const TabletSidebarNavigator: React.FC<TabletSidebarNavigatorProps> = ({
             )}
           </TouchableOpacity>
           {!collapsed && (
-            <ThemedText style={dynamicStyles.appTitle}>OrionTV</ThemedText>
+            <ThemedText style={dynamicStyles.appTitle}>云朵TV</ThemedText>
           )}
         </View>
 
