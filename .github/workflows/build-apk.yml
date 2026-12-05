@@ -134,8 +134,8 @@ jobs:
     name: Build iOS IPA (unsigned)
     # 等安卓那步先把 Release 建出来，再把 IPA 传上去；同时版本号的回推也已完成
     needs: direct_build
-    # 用 macos-14（Xcode 15），SDK 51 / RN 0.74 在 Xcode 16 下容易编不过
-    runs-on: macos-14
+    # macos-14 已被 GitHub 下掉，改用 macos-15（Xcode 16）；如果编不过再指定 Xcode 15
+    runs-on: macos-15
     steps:
       - name: Check out repository
         uses: actions/checkout@v3
