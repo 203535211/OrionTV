@@ -23,9 +23,7 @@ export const RemoteControlModal: React.FC = () => {
               <ThemedText style={styles.statusText}>{error ? `错误: ${error}` : "正在生成二维码..."}</ThemedText>
             )}
           </View>
-          <ThemedText style={styles.instructions}>
-            使用手机扫描上方二维码，即可在浏览器中向 TV 发送消息。或者访问{serverUrl}
-          </ThemedText>
+          <ThemedText style={styles.instructions}>扫码上方二维码，在浏览器向电视远程输入文字</ThemedText>
           <StyledButton text="关闭" onPress={hideModal} style={styles.button} variant="primary" />
         </ThemedView>
       </View>
