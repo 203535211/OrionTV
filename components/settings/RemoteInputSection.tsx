@@ -3,11 +3,10 @@ import { View, Switch, StyleSheet, Pressable, Animated, Platform, TouchableOpaci
 import { useTVEventHandler } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { StyledButton } from "@/components/StyledButton";
+import { RemoteControlModal } from "@/components/RemoteControlModal";
 import { SettingsSection } from "./SettingsSection";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useRemoteControlStore } from "@/stores/remoteControlStore";
-import { remoteControlService } from "@/services/remoteControlService";
-import Toast from "react-native-toast-message";
 import { useButtonAnimation } from "@/hooks/useAnimation";
 import { Colors } from "@/constants/Colors";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
@@ -21,13 +20,12 @@ interface RemoteInputSectionProps {
 
 export const RemoteInputSection: React.FC<RemoteInputSectionProps> = ({ onChanged, onFocus, onBlur, onPress }) => {
   const { remoteInputEnabled, setRemoteInputEnabled } = useSettingsStore();
-  const { isServerRunning, serverUrl, error } = useRemoteControlStore();
+  const { isServerRunning, serverUrl, error, showModal } = useRemoteControlStore();
   const [isFocused, setIsFocused] = React.useState(false);
   const animationStyle = useButtonAnimation(isFocused, 1.2);
   const deviceType = useResponsiveLayout().deviceType;
-  // 重置按钮是否获得焦点：获得焦点时遥控器 select 只触发按钮，不触发下方开关切换。
-  const [isResetFocused, setIsResetFocused] = React.useState(false);
-  const [resetting, setResetting] = React.useState(false);
+  // 二维码按钮是否获得焦点：获得焦点时遥控器 select 只触发按钮，不触发下方开关切换。
+  const [isQrFocused, setIsQrFocused] = React.useState(false);
 
   const handleToggle = useCallback(
     (enabled: boolean) => {
@@ -51,38 +49,15 @@ export const RemoteInputSection: React.FC<RemoteInputSectionProps> = ({ onChange
     handleToggle(!remoteInputEnabled);
   }
 
-  // 重置遥控配对码：旧配对码立即失效，已配对的手机需重新扫码配对。
-  const handleResetToken = useCallback(async () => {
-    if (resetting) return;
-    setResetting(true);
-    try {
-      await remoteControlService.regenerateToken();
-      Toast.show({
-        type: "success",
-        text1: "遥控配对码已重置",
-        text2: "旧配对码已失效，请重新扫码配对",
-        visibilityTime: 3000,
-      });
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "重置失败，请重试",
-        visibilityTime: 3000,
-      });
-    } finally {
-      setResetting(false);
-    }
-  }, [resetting]);
-
   // TV遥控器事件处理
   const handleTVEvent = React.useCallback(
     (event: HWEvent) => {
-      // 重置按钮获得焦点时，select 只触发按钮本身，不切换开关
-      if (isFocused && !isResetFocused && event.eventType === "select") {
+      // 二维码按钮获得焦点时，select 只触发按钮本身，不切换开关
+      if (isFocused && !isQrFocused && event.eventType === "select") {
         handleToggle(!remoteInputEnabled);
       }
     },
-    [isFocused, isResetFocused, remoteInputEnabled, handleToggle]
+    [isFocused, isQrFocused, remoteInputEnabled, handleToggle]
   );
 
   useTVEventHandler(handleTVEvent);
@@ -142,19 +117,20 @@ export const RemoteInputSection: React.FC<RemoteInputSectionProps> = ({ onChange
 
           <View style={styles.actionButtons}>
             <StyledButton
-              onPress={handleResetToken}
-              onFocus={() => setIsResetFocused(true)}
-              onBlur={() => setIsResetFocused(false)}
-              disabled={resetting}
+              onPress={() => showModal()}
+              onFocus={() => setIsQrFocused(true)}
+              onBlur={() => setIsQrFocused(false)}
+              disabled={!isServerRunning || !serverUrl}
               style={styles.actionButton}
-              text={resetting ? "重置中…" : "重置遥控配对码"}
+              text="显示二维码"
             />
           </View>
           <ThemedText style={styles.settingDescription}>
-            重置后旧配对码立即失效，需重新扫码配对。
+            点一下弹出二维码，手机扫码就能在浏览器里向电视发文字。
           </ThemedText>
         </View>
       )}
+      <RemoteControlModal />
     </SettingsSection>
   );
 };
