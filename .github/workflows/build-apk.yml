@@ -94,7 +94,7 @@ jobs:
           APK_FILE="artifacts/yunduoTV.$RESOLVED_VERSION.apk"
           APK_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
           APK_SIZE=$(stat -c%s "$APK_FILE")
+          APK_SIZE_MB=$(awk -v s="$APK_SIZE" 'BEGIN {printf "%.2f", s/1024/1024}')
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
           NOTES="$INPUT_NOTES"
-          if [ -z "$NOTES" ]; then
