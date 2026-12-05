@@ -67,8 +67,15 @@ jobs:
           distribution: "zulu"
           java-version: "17"
 
-      - name: Prebuild TV App
-        run: yarn prebuild
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json', 'yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Build TV APK
         run: yarn build
@@ -91,34 +98,3 @@ jobs:
           echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
           NOTES="$INPUT_NOTES"
           if [ -z "$NOTES" ]; then
-            NOTES="Automated release for version v$RESOLVED_VERSION."
-          fi
-          {
-            echo "release_notes<<EOF"
-            printf '%b' "$NOTES"
-            echo
-            echo
-            echo "SHA-256: $APK_SHA256"
-            echo "文件大小： $APK_SIZE 字节"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Record APK checksum in package.json
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.sha256='${{ steps.release-notes.outputs.apk_sha256 }}';p.apkSize=${{ steps.release-notes.outputs.apk_size }};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
-          git add package.json
-          git diff --cached --quiet || (git commit -m "chore: record APK sha256 for v${{ steps.package-version.outputs.version }}" && git push)
-
-      - name: Create Release and Upload APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.package-version.outputs.version }}
-          name: Release v${{ steps.package-version.outputs.version }}
-          body: ${{ steps.release-notes.outputs.release_notes }}
-          draft: false
-          prerelease: false
-          files: artifacts/yunduoTV.${{ steps.package-version.outputs.version }}.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
