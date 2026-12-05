@@ -166,13 +166,28 @@ jobs:
 
       - name: Build unsigned IPA
         run: |
-          if [ -d "ios/OrionTV.xcworkspace" ]; then
-            xcodebuild -workspace ios/OrionTV.xcworkspace -scheme OrionTV -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath ios/build
+          # 工程名是 prebuild 按 app 名字生成的：云朵TV → TV，不要写死 OrionTV
+          WORKSPACE=$(ls -d ios/*.xcworkspace 2>/dev/null | head -n 1 || true)
+          PROJECT=$(ls -d ios/*.xcodeproj 2>/dev/null | head -n 1 || true)
+          if [ -z "$PROJECT" ]; then
+            echo "ios/ 里没有找到 Xcode 工程："
+            ls ios/
+            exit 1
+          fi
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          echo "工程：$PROJECT，scheme：$SCHEME，workspace：${WORKSPACE:-无}"
+          if [ -n "$WORKSPACE" ]; then
+            xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath ios/build
           else
-            xcodebuild -project ios/OrionTV.xcodeproj -scheme OrionTV -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath ios/build
+            xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath ios/build
+          fi
+          APP_PATH=$(ls -d ios/build/Build/Products/Release-iphoneos/*.app 2>/dev/null | head -n 1 || true)
+          if [ -z "$APP_PATH" ]; then
+            echo "没有找到编出来的 .app"
+            exit 1
           fi
           mkdir -p artifacts/Payload
-          cp -r ios/build/Build/Products/Release-iphoneos/OrionTV.app artifacts/Payload/
+          cp -r "$APP_PATH" artifacts/Payload/
           cd artifacts && zip -r "yunduoTV.${{ steps.package-version.outputs.version }}.ipa" Payload && rm -rf Payload
 
       - name: Upload IPA to release
