@@ -162,7 +162,9 @@ jobs:
           echo "使用版本：$VERSION"
 
       - name: Prebuild iOS
-        run: yarn prebuild
+        # 不要带 EXPO_TV=1：带了会生成 tvOS 工程，只能装 Apple TV；
+        # 不带才是普通 iPhone/iPad 工程，才能打 iPhone 用的 IPA
+        run: EXPO_USE_METRO_WORKSPACE_ROOT=1 npx expo prebuild --clean --platform ios
 
       - name: Build unsigned IPA
         run: |
