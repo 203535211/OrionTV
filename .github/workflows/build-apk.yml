@@ -106,10 +106,6 @@ jobs:
             printf '%b' "$NOTES"
             echo
             echo
-            echo "SHA-256:"
-            echo '```'
-            echo "$APK_SHA256"
-            echo '```'
             echo "文件大小： $APK_SIZE_MB MB（$APK_SIZE 字节）"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
