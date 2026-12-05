@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, Platform } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { Home, Search, Heart, Settings, Tv } from 'lucide-react-native';
+import { Home, Search, Heart, Settings, Tv , type LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DeviceUtils } from '@/utils/DeviceUtils';
@@ -9,9 +9,12 @@ import { DeviceUtils } from '@/utils/DeviceUtils';
 interface TabItem {
   key: string;
   label: string;
-  icon: React.ComponentType<any>;
-  route: string;
+  icon: LucideIcon;
+  route: AppRoute;
 }
+
+// 应用内路由（app.json 已开启 typedRoutes，字面量联合类型可直接传给 router.push）
+type AppRoute = "/" | "/live" | "/search" | "/favorites" | "/settings";
 
 const tabs: TabItem[] = [
   { key: 'home', label: '首页', icon: Home, route: '/' },
@@ -31,15 +34,15 @@ const MobileBottomTabNavigator: React.FC = () => {
     deviceType !== 'mobile' || tab.key !== 'live'
   );
   
-  const handleTabPress = (route: string) => {
+  const handleTabPress = (route: AppRoute) => {
     if (route === '/') {
       router.push('/');
     } else {
-      router.push(route as any);
+      router.push(route);
     }
   };
 
-  const isTabActive = (route: string) => {
+  const isTabActive = (route: AppRoute) => {
     if (route === '/' && pathname === '/') return true;
     if (route !== '/' && pathname === route) return true;
     return false;

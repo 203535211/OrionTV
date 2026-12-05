@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { View, TextInput, StyleSheet, Alert, Keyboard, TouchableOpacity } from "react-native";
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
@@ -57,7 +57,7 @@ export default function SearchScreen() {
   //   return () => clearTimeout(timer);
   // }, []);
 
-  const handleSearch = async (searchText?: string) => {
+  const handleSearch = useCallback(async (searchText?: string) => {
     const term = typeof searchText === "string" ? searchText : keyword;
     if (!term.trim()) {
       Keyboard.dismiss();
@@ -79,11 +79,11 @@ export default function SearchScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [keyword]);
 
-  const onSearchPress = () => handleSearch();
+  const onSearchPress = useCallback(() => handleSearch(), [handleSearch]);
 
-  const handleQrPress = () => {
+  const handleQrPress = useCallback(() => {
     if (!remoteInputEnabled) {
       Alert.alert("远程输入未启用", "请先在设置页面中启用远程输入功能", [
         { text: "取消", style: "cancel" },
@@ -92,9 +92,10 @@ export default function SearchScreen() {
       return;
     }
     showRemoteModal('search');
-  };
+  }, [remoteInputEnabled, router, showRemoteModal]);
 
-  const renderItem = ({ item }: { item: SearchResult; index: number }) => (
+  // 列表项渲染固定引用，避免搜索结果列表随输入框每次按键重渲染
+  const renderItem = useCallback(({ item }: { item: SearchResult; index: number }) => (
     <VideoCard
       id={item.id.toString()}
       source={item.source}
@@ -104,10 +105,10 @@ export default function SearchScreen() {
       sourceName={item.source_name}
       api={api}
     />
-  );
+  ), []);
 
-  // 动态样式
-  const dynamicStyles = createResponsiveStyles(deviceType, spacing);
+  // 动态样式：只在设备类型/间距变化时重建
+  const dynamicStyles = useMemo(() => createResponsiveStyles(deviceType, spacing), [deviceType, spacing]);
 
   const renderSearchContent = () => (
     <>

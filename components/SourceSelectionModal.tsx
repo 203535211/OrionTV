@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { View, Text, StyleSheet, Modal, FlatList } from "react-native";
 import { StyledButton } from "./StyledButton";
 import useDetailStore from "@/stores/detailStore";
@@ -8,31 +8,55 @@ import Logger from '@/utils/Logger';
 const logger = Logger.withTag('SourceSelectionModal');
 
 export const SourceSelectionModal: React.FC = () => {
-  const { showSourceModal, setShowSourceModal, loadVideo, currentEpisodeIndex, status } = usePlayerStore();
+  const { showSourceModal, setShowSourceModal, loadVideo, currentEpisodeIndex } = usePlayerStore();
   const { searchResults, detail, setDetail } = useDetailStore();
 
-  const onSelectSource = (index: number) => {
-    logger.debug("onSelectSource", index, searchResults[index].source, detail?.source);
-    if (searchResults[index].source !== detail?.source) {
-      const newDetail = searchResults[index];
-      setDetail(newDetail);
-      
-      // Reload the video with the new source, preserving current position
-      const currentPosition = status?.isLoaded ? status.positionMillis : undefined;
-      loadVideo({
-        source: newDetail.source,
-        id: newDetail.id.toString(),
-        episodeIndex: currentEpisodeIndex,
-        title: newDetail.title,
-        position: currentPosition
-      });
-    }
-    setShowSourceModal(false);
-  };
+  const onSelectSource = useCallback(
+    (index: number) => {
+      logger.debug("onSelectSource", index, searchResults[index].source, detail?.source);
+      if (searchResults[index].source !== detail?.source) {
+        const newDetail = searchResults[index];
+        setDetail(newDetail);
 
-  const onClose = () => {
+        // Reload the video with the new source, preserving current position
+        // 播放进度每次变化都会变，用 getState 现取，避免回调引用随进度失效
+        const currentStatus = usePlayerStore.getState().status;
+        const currentPosition = currentStatus?.isLoaded ? currentStatus.positionMillis : undefined;
+        loadVideo({
+          source: newDetail.source,
+          id: newDetail.id.toString(),
+          episodeIndex: currentEpisodeIndex,
+          title: newDetail.title,
+          position: currentPosition,
+        });
+      }
+      setShowSourceModal(false);
+    },
+    [searchResults, detail, setDetail, loadVideo, currentEpisodeIndex, setShowSourceModal]
+  );
+
+  const onClose = useCallback(() => {
     setShowSourceModal(false);
-  };
+  }, [setShowSourceModal]);
+
+  const renderSourceItem = useCallback(
+    ({ item, index }: { item: (typeof searchResults)[number]; index: number }) => (
+      <StyledButton
+        text={item.source_name}
+        onPress={() => onSelectSource(index)}
+        isSelected={detail?.source === item.source}
+        hasTVPreferredFocus={detail?.source === item.source}
+        style={styles.sourceItem}
+        textStyle={styles.sourceItemText}
+      />
+    ),
+    [onSelectSource, detail?.source]
+  );
+
+  const keyExtractor = useCallback(
+    (item: (typeof searchResults)[number], index: number) => `source-${item.source}-${index}`,
+    []
+  );
 
   return (
     <Modal visible={showSourceModal} transparent={true} animationType="slide" onRequestClose={onClose}>
@@ -43,17 +67,8 @@ export const SourceSelectionModal: React.FC = () => {
             data={searchResults}
             numColumns={3}
             contentContainerStyle={styles.sourceList}
-            keyExtractor={(item, index) => `source-${item.source}-${index}`}
-            renderItem={({ item, index }) => (
-              <StyledButton
-                text={item.source_name}
-                onPress={() => onSelectSource(index)}
-                isSelected={detail?.source === item.source}
-                hasTVPreferredFocus={detail?.source === item.source}
-                style={styles.sourceItem}
-                textStyle={styles.sourceItemText}
-              />
-            )}
+            keyExtractor={keyExtractor}
+            renderItem={renderSourceItem}
           />
         </View>
       </View>

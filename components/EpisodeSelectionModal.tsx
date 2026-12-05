@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { View, Text, StyleSheet, Modal, FlatList } from "react-native";
 import { StyledButton } from "./StyledButton";
 import usePlayerStore from "@/stores/playerStore";
@@ -11,14 +11,45 @@ export const EpisodeSelectionModal: React.FC<EpisodeSelectionModalProps> = () =>
   const [episodeGroupSize] = useState(30);
   const [selectedEpisodeGroup, setSelectedEpisodeGroup] = useState(Math.floor(currentEpisodeIndex / episodeGroupSize));
 
-  const onSelectEpisode = (index: number) => {
-    playEpisode(index);
-    setShowEpisodeModal(false);
-  };
+  const onSelectEpisode = useCallback(
+    (index: number) => {
+      playEpisode(index);
+      setShowEpisodeModal(false);
+    },
+    [playEpisode, setShowEpisodeModal]
+  );
 
-  const onClose = () => {
+  const onClose = useCallback(() => {
     setShowEpisodeModal(false);
-  };
+  }, [setShowEpisodeModal]);
+
+  // 当前分组内的剧集切片：用 useMemo 固定引用，避免每次渲染都生成新数组导致 FlatList 全量重渲染
+  const visibleEpisodes = useMemo(
+    () => episodes.slice(selectedEpisodeGroup * episodeGroupSize, (selectedEpisodeGroup + 1) * episodeGroupSize),
+    [episodes, selectedEpisodeGroup, episodeGroupSize]
+  );
+
+  const renderEpisodeItem = useCallback(
+    ({ item, index }: { item: (typeof episodes)[number]; index: number }) => {
+      const absoluteIndex = selectedEpisodeGroup * episodeGroupSize + index;
+      return (
+        <StyledButton
+          text={item.title || `第 ${absoluteIndex + 1} 集`}
+          onPress={() => onSelectEpisode(absoluteIndex)}
+          isSelected={currentEpisodeIndex === absoluteIndex}
+          hasTVPreferredFocus={currentEpisodeIndex === absoluteIndex}
+          style={styles.episodeItem}
+          textStyle={styles.episodeItemText}
+        />
+      );
+    },
+    [selectedEpisodeGroup, episodeGroupSize, currentEpisodeIndex, onSelectEpisode]
+  );
+
+  const keyExtractor = useCallback(
+    (_: (typeof episodes)[number], index: number) => `episode-${selectedEpisodeGroup * episodeGroupSize + index}`,
+    [selectedEpisodeGroup, episodeGroupSize]
+  );
 
   return (
     <Modal visible={showEpisodeModal} transparent={true} animationType="slide" onRequestClose={onClose}>
@@ -44,26 +75,11 @@ export const EpisodeSelectionModal: React.FC<EpisodeSelectionModalProps> = () =>
             </View>
           )}
           <FlatList
-            data={episodes.slice(
-              selectedEpisodeGroup * episodeGroupSize,
-              (selectedEpisodeGroup + 1) * episodeGroupSize
-            )}
+            data={visibleEpisodes}
             numColumns={5}
             contentContainerStyle={styles.episodeList}
-            keyExtractor={(_, index) => `episode-${selectedEpisodeGroup * episodeGroupSize + index}`}
-            renderItem={({ item, index }) => {
-              const absoluteIndex = selectedEpisodeGroup * episodeGroupSize + index;
-              return (
-                <StyledButton
-                  text={item.title || `第 ${absoluteIndex + 1} 集`}
-                  onPress={() => onSelectEpisode(absoluteIndex)}
-                  isSelected={currentEpisodeIndex === absoluteIndex}
-                  hasTVPreferredFocus={currentEpisodeIndex === absoluteIndex}
-                  style={styles.episodeItem}
-                  textStyle={styles.episodeItemText}
-                />
-              );
-            }}
+            keyExtractor={keyExtractor}
+            renderItem={renderEpisodeItem}
           />
         </View>
       </View>

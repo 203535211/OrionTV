@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { StyleSheet, Switch, FlatList, Pressable, Animated } from "react-native";
+import { StyleSheet, Switch, FlatList, Pressable, Animated, type HWEvent } from "react-native";
 import { useTVEventHandler } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { SettingsSection } from "./SettingsSection";
@@ -40,7 +40,7 @@ export const VideoSourceSection: React.FC<VideoSourceSectionProps> = ({ onChange
 
   // TV遥控器事件处理
   const handleTVEvent = useCallback(
-    (event: any) => {
+    (event: HWEvent) => {
       if (event.eventType === "select") {
         if (focusedIndex !== null) {
           const resource = resources[focusedIndex];
@@ -57,30 +57,33 @@ export const VideoSourceSection: React.FC<VideoSourceSectionProps> = ({ onChange
 
   useTVEventHandler(handleTVEvent);
 
-  const renderResourceItem = ({ item, index }: { item: { source: string; source_name: string }; index: number }) => {
-    const isEnabled = videoSource.enabledAll || videoSource.sources[item.source];
-    const isFocused = focusedIndex === index;
+  const renderResourceItem = useCallback(
+    ({ item, index }: { item: { source: string; source_name: string }; index: number }) => {
+      const isEnabled = videoSource.enabledAll || videoSource.sources[item.source];
+      const isFocused = focusedIndex === index;
 
-    return (
-      <Animated.View style={[styles.resourceItem]}>
-        <Pressable
-          hasTVPreferredFocus={isFocused}
-          style={[styles.resourcePressable, isFocused && styles.resourceFocused]}
-          onFocus={() => setFocusedIndex(index)}
-          onBlur={() => setFocusedIndex(null)}
-        >
-          <ThemedText style={styles.resourceName}>{item.source_name}</ThemedText>
-          <Switch
-            value={isEnabled}
-            onValueChange={() => {}} // 禁用Switch的直接交互
-            trackColor={{ false: "#767577", true: "#007AFF" }}
-            thumbColor={isEnabled ? "#ffffff" : "#f4f3f4"}
-            pointerEvents="none"
-          />
-        </Pressable>
-      </Animated.View>
-    );
-  };
+      return (
+        <Animated.View style={[styles.resourceItem]}>
+          <Pressable
+            hasTVPreferredFocus={isFocused}
+            style={[styles.resourcePressable, isFocused && styles.resourceFocused]}
+            onFocus={() => setFocusedIndex(index)}
+            onBlur={() => setFocusedIndex(null)}
+          >
+            <ThemedText style={styles.resourceName}>{item.source_name}</ThemedText>
+            <Switch
+              value={isEnabled}
+              onValueChange={() => {}} // 禁用Switch的直接交互
+              trackColor={{ false: "#767577", true: "#007AFF" }}
+              thumbColor={isEnabled ? "#ffffff" : "#f4f3f4"}
+              pointerEvents="none"
+            />
+          </Pressable>
+        </Animated.View>
+      );
+    },
+    [videoSource, focusedIndex]
+  );
 
   return (
     <SettingsSection focusable onFocus={handleSectionFocus} onBlur={handleSectionBlur}>

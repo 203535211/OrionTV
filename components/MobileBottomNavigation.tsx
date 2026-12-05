@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { Home, Heart, Search, Settings, Tv } from 'lucide-react-native';
+import { Home, Heart, Search, Settings, Tv , type LucideIcon } from 'lucide-react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DeviceUtils } from '@/utils/DeviceUtils';
@@ -9,9 +9,12 @@ import { DeviceUtils } from '@/utils/DeviceUtils';
 interface NavigationItem {
   name: string;
   label: string;
-  icon: any;
-  route: string;
+  icon: LucideIcon;
+  route: AppRoute;
 }
+
+// 应用内路由（app.json 已开启 typedRoutes，字面量联合类型可直接传给 router.push）
+type AppRoute = "/" | "/live" | "/search" | "/favorites" | "/settings";
 
 const navigationItems: NavigationItem[] = [
   {
@@ -67,15 +70,15 @@ export const MobileBottomNavigation: React.FC<MobileBottomNavigationProps> = ({
     responsiveConfig.deviceType !== 'mobile' || item.name !== 'live'
   );
 
-  const handleNavigation = (route: string) => {
+  const handleNavigation = (route: AppRoute) => {
     if (route === '/') {
       router.push('/');
     } else {
-      router.push(route as any);
+      router.push(route);
     }
   };
 
-  const isActiveRoute = (route: string) => {
+  const isActiveRoute = (route: AppRoute) => {
     if (route === '/') {
       return pathname === '/';
     }

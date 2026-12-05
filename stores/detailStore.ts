@@ -7,6 +7,9 @@ import Logger from "@/utils/Logger";
 
 const logger = Logger.withTag('DetailStore');
 
+// 分辨率检测并发上限：避免同时打满源站和本机网络
+const RESOLUTION_CONCURRENCY = 3;
+
 export type SearchResultWithResolution = SearchResult & { resolution?: string | null };
 
 interface DetailState {
@@ -42,9 +45,6 @@ const useDetailStore = create<DetailState>((set, get) => ({
   failedSources: new Set(),
 
   init: async (q, preferredSource, id) => {
-    const perfStart = performance.now();
-    logger.info(`[PERF] DetailStore.init START - q: ${q}, preferredSource: ${preferredSource}, id: ${id}`);
-    
     const { controller: oldController } = get();
     if (oldController) {
       oldController.abort();
@@ -65,37 +65,25 @@ const useDetailStore = create<DetailState>((set, get) => ({
     const { videoSource } = useSettingsStore.getState();
 
     const processAndSetResults = async (results: SearchResult[], merge = false) => {
-      const resolutionStart = performance.now();
-      logger.info(`[PERF] Resolution detection START - processing ${results.length} sources`);
-      
-      const resultsWithResolution = await Promise.all(
-        results.map(async (searchResult) => {
-          let resolution;
-          const m3u8Start = performance.now();
-          try {
-            if (searchResult.episodes && searchResult.episodes.length > 0) {
-              resolution = await getResolutionFromM3U8(searchResult.episodes[0], signal);
-            }
-          } catch (e) {
-            if ((e as Error).name !== "AbortError") {
-              logger.info(`Failed to get resolution for ${searchResult.source_name}`, e);
-            }
-          }
-          const m3u8End = performance.now();
-          logger.info(`[PERF] M3U8 resolution for ${searchResult.source_name}: ${(m3u8End - m3u8Start).toFixed(2)}ms (${resolution || 'failed'})`);
-          return { ...searchResult, resolution };
-        })
-      );
-      
-      const resolutionEnd = performance.now();
-      logger.info(`[PERF] Resolution detection COMPLETE - took ${(resolutionEnd - resolutionStart).toFixed(2)}ms`);
-
       if (signal.aborted) return;
 
+      // 本次需要测分辨率的源：合并模式下，已在列表中且已有分辨率的不重复测；
+      // 全量替换模式下全部重测（旧行已被替换，分辨率需重新回填）
+      const toResolve = merge
+        ? results.filter((r) => {
+            const existing = get().searchResults.find((x) => x.source === r.source);
+            return !existing || existing.resolution === undefined;
+          })
+        : [...results];
+
+      // 1) 先显示：不等分辨率检测，立即把结果写入 store，详情与播放入口先渲染；
+      //    调用方 await 到这里即可继续（如关掉 loading），分辨率随后逐行回填
       set((state) => {
         const existingSources = new Set(state.searchResults.map((r) => r.source));
-        const newResults = resultsWithResolution.filter((r) => !existingSources.has(r.source));
-        const finalResults = merge ? [...state.searchResults, ...newResults] : resultsWithResolution;
+        const newResults = results.filter((r) => !existingSources.has(r.source));
+        const finalResults = merge
+          ? [...state.searchResults, ...newResults.map((r) => ({ ...r, resolution: undefined }))]
+          : results.map((r) => ({ ...r, resolution: undefined }));
 
         return {
           searchResults: finalResults,
@@ -107,17 +95,50 @@ const useDetailStore = create<DetailState>((set, get) => ({
           detail: state.detail ?? finalResults[0] ?? null,
         };
       });
+
+      // 2) 分辨率懒加载：后台逐源检测，每测完一个就单独增量回填该行，不等全部源；
+      //    本函数不等检测完成就返回，检测在后台继续跑（页面取消时由 signal 中断）
+      const queue = [...toResolve];
+      const workerCount = Math.min(RESOLUTION_CONCURRENCY, queue.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (queue.length > 0) {
+          if (signal.aborted) return;
+          const searchResult = queue.shift()!;
+          let resolution: string | null | undefined;
+          try {
+            if (searchResult.episodes && searchResult.episodes.length > 0) {
+              resolution = await getResolutionFromM3U8(searchResult.episodes[0], signal);
+            }
+          } catch (e) {
+            if ((e as Error).name !== "AbortError") {
+              logger.info(`Failed to get resolution for ${searchResult.source_name}`, e);
+            }
+          }
+          if (signal.aborted) return;
+          // 按 source 匹配，单独增量更新该行（searchResults 与 sources 列表同步回填）
+          set((state) => ({
+            searchResults: state.searchResults.map((r) =>
+              r.source === searchResult.source ? { ...r, resolution } : r
+            ),
+            sources: state.sources.map((s) =>
+              s.source === searchResult.source ? { ...s, resolution } : s
+            ),
+          }));
+        }
+      });
+
+      // 后台继续跑，不阻塞调用方
+      Promise.all(workers).then(() => {
+        if (signal.aborted) return;
+      });
     };
 
     try {
       // Optimization for favorite navigation
       if (preferredSource && id) {
-        const searchPreferredStart = performance.now();
-        logger.info(`[PERF] API searchVideo (preferred) START - source: ${preferredSource}, query: "${q}"`);
-        
         let preferredResult: SearchResult[] = [];
-        let preferredSearchError: any = null;
-        
+        let preferredSearchError: unknown = null;
+
         try {
           const response = await api.searchVideo(q, preferredSource, signal);
           preferredResult = response.results;
@@ -125,10 +146,7 @@ const useDetailStore = create<DetailState>((set, get) => ({
           preferredSearchError = error;
           logger.error(`[ERROR] API searchVideo (preferred) FAILED - source: ${preferredSource}, error:`, error);
         }
-        
-        const searchPreferredEnd = performance.now();
-        logger.info(`[PERF] API searchVideo (preferred) END - took ${(searchPreferredEnd - searchPreferredStart).toFixed(2)}ms, results: ${preferredResult.length}, error: ${!!preferredSearchError}`);
-        
+
         if (signal.aborted) return;
         
         // 检查preferred source结果
@@ -145,14 +163,9 @@ const useDetailStore = create<DetailState>((set, get) => ({
           }
           
           // 立即尝试所有源，不再依赖后台搜索
-          const fallbackStart = performance.now();
-          logger.info(`[PERF] FALLBACK search (all sources) START - query: "${q}"`);
-          
           try {
             const { results: allResults } = await api.searchVideos(q);
-            const fallbackEnd = performance.now();
-            logger.info(`[PERF] FALLBACK search END - took ${(fallbackEnd - fallbackStart).toFixed(2)}ms, total results: ${allResults.length}`);
-            
+
             const filteredResults = allResults.filter(item => item.title === q);
             logger.info(`[FALLBACK] Filtered results: ${filteredResults.length} matches for "${q}"`);
             
@@ -178,15 +191,9 @@ const useDetailStore = create<DetailState>((set, get) => ({
         
         // 后台搜索（如果preferred source成功的话）
         if (preferredResult.length > 0) {
-          const searchAllStart = performance.now();
-          logger.info(`[PERF] API searchVideos (background) START`);
-          
           try {
             const { results: allResults } = await api.searchVideos(q);
-            
-            const searchAllEnd = performance.now();
-            logger.info(`[PERF] API searchVideos (background) END - took ${(searchAllEnd - searchAllStart).toFixed(2)}ms, results: ${allResults.length}`);
-            
+
             if (signal.aborted) return;
             await processAndSetResults(allResults.filter(item => item.title === q), true);
           } catch (backgroundError) {
@@ -195,21 +202,13 @@ const useDetailStore = create<DetailState>((set, get) => ({
         }
       } else {
         // Standard navigation: fetch resources, then fetch details one by one
-        const resourcesStart = performance.now();
-        logger.info(`[PERF] API getResources START - query: "${q}"`);
-        
         try {
           const allResources = await api.getResources(signal);
-          
-          const resourcesEnd = performance.now();
-          logger.info(`[PERF] API getResources END - took ${(resourcesEnd - resourcesStart).toFixed(2)}ms, resources: ${allResources.length}`);
-          
+
           const enabledResources = videoSource.enabledAll
             ? allResources
             : allResources.filter((r) => videoSource.sources[r.key]);
 
-          logger.info(`[PERF] Enabled resources: ${enabledResources.length}/${allResources.length}`);
-          
           if (enabledResources.length === 0) {
             logger.error(`[ERROR] No enabled resources available for search`);
             set({ 
@@ -223,11 +222,8 @@ const useDetailStore = create<DetailState>((set, get) => ({
           let totalResults = 0;
           const searchPromises = enabledResources.map(async (resource) => {
             try {
-              const searchStart = performance.now();
               const { results } = await api.searchVideo(q, resource.key, signal);
-              const searchEnd = performance.now();
-              logger.info(`[PERF] API searchVideo (${resource.name}) took ${(searchEnd - searchStart).toFixed(2)}ms, results: ${results.length}`);
-              
+
               if (results.length > 0) {
                 totalResults += results.length;
                 logger.info(`[SUCCESS] Source "${resource.name}" found ${results.length} results for "${q}"`);
@@ -267,9 +263,8 @@ const useDetailStore = create<DetailState>((set, get) => ({
         }
       }
 
-      const favoriteCheckStart = performance.now();
       const finalState = get();
-      
+
       // 最终检查：如果所有搜索都完成但仍然没有结果
       if (finalState.searchResults.length === 0 && !finalState.error) {
         logger.error(`[ERROR] All search attempts completed but no results found for "${q}"`);
@@ -291,10 +286,6 @@ const useDetailStore = create<DetailState>((set, get) => ({
       } else {
         logger.warn(`[WARN] No detail found after all search attempts for "${q}"`);
       }
-      
-      const favoriteCheckEnd = performance.now();
-      logger.info(`[PERF] Favorite check took ${(favoriteCheckEnd - favoriteCheckStart).toFixed(2)}ms`);
-      
     } catch (e) {
       if ((e as Error).name !== "AbortError") {
         logger.error(`[ERROR] DetailStore.init caught unexpected error:`, e);
@@ -308,9 +299,6 @@ const useDetailStore = create<DetailState>((set, get) => ({
         set({ loading: false, allSourcesLoaded: true });
         logger.info(`[INFO] DetailStore.init cleanup completed`);
       }
-      
-      const perfEnd = performance.now();
-      logger.info(`[PERF] DetailStore.init COMPLETE - total time: ${(perfEnd - perfStart).toFixed(2)}ms`);
     }
   },
 

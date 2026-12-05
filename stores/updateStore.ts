@@ -12,6 +12,10 @@ interface UpdateState {
   currentVersion: string;
   remoteVersion: string;
   downloadUrl: string;
+  // checkVersion() 返回的安装包校验值：下载时透传给 downloadApk() 做 SHA-256 / 大小校验。
+  // 服务端未下发时为 undefined，downloadApk 走“未提供校验值”的明确提示分支，绝不静默安装。
+  expectedSha256?: string;
+  expectedSize?: number;
   downloading: boolean;
   downloadProgress: number;
   downloadedPath: string | null;
@@ -41,6 +45,8 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   currentVersion: updateService.getCurrentVersion(),
   remoteVersion: '',
   downloadUrl: '',
+  expectedSha256: undefined,
+  expectedSize: undefined,
   downloading: false,
   downloadProgress: 0,
   downloadedPath: null,
@@ -70,6 +76,8 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       set({
         remoteVersion: versionInfo.version,
         downloadUrl: versionInfo.downloadUrl,
+        expectedSha256: versionInfo.expectedSha256,
+        expectedSize: versionInfo.expectedSize,
         updateAvailable: isUpdateAvailable,
         lastCheckTime: Date.now(),
         skipVersion,
@@ -104,25 +112,27 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
 
   // 开始下载
   startDownload: async () => {
-    const { downloadUrl } = get();
-    
+    const { downloadUrl, expectedSha256, expectedSize } = get();
+
     if (!downloadUrl) {
       set({ error: '下载地址无效' });
       return;
     }
 
     try {
-      set({ 
-        downloading: true, 
-        downloadProgress: 0, 
-        error: null 
+      set({
+        downloading: true,
+        downloadProgress: 0,
+        error: null
       });
 
       const filePath = await updateService.downloadApk(
         downloadUrl,
         (progress) => {
           set({ downloadProgress: progress });
-        }
+        },
+        // 把 checkVersion() 返回的校验值透传下去，下载完成后验 SHA-256 与大小
+        { expectedSha256, expectedSize }
       );
 
       set({ 
@@ -188,6 +198,8 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       error: null,
       showUpdateModal: false,
       isLatestVersion: false, // 重置时也要重置这个状态
+      expectedSha256: undefined,
+      expectedSize: undefined,
     });
   },
 }));

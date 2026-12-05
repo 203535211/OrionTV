@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useCallback, useMemo } from "react";
 import { View, StyleSheet } from "react-native";
 import { ThemedView } from "@/components/ThemedView";
 import { ThemedText } from "@/components/ThemedText";
@@ -24,7 +24,8 @@ export default function FavoritesScreen() {
     fetchFavorites();
   }, [fetchFavorites]);
 
-  const renderItem = ({ item }: { item: Favorite & { key: string }; index: number }) => {
+  // 列表项渲染固定引用，避免收藏列表随父组件重渲染而重建全部卡片
+  const renderItem = useCallback(({ item }: { item: Favorite & { key: string }; index: number }) => {
     const [source, id] = item.key.split("+");
     return (
       <VideoCard
@@ -39,10 +40,10 @@ export default function FavoritesScreen() {
         progress={0}
       />
     );
-  };
+  }, []);
 
-  // 动态样式
-  const dynamicStyles = createResponsiveStyles(deviceType, spacing);
+  // 动态样式：只在设备类型/间距变化时重建
+  const dynamicStyles = useMemo(() => createResponsiveStyles(deviceType, spacing), [deviceType, spacing]);
 
   const renderFavoritesContent = () => (
     <>

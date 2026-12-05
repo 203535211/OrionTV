@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { SECURE_KEYS, clearAuthCookies, secureSet } from "./secureStorage";
 
 // region: --- Interface Definitions ---
 export interface DoubanItem {
@@ -75,6 +75,40 @@ export interface ServerConfig {
   StorageType: "localstorage" | "redis" | string;
 }
 
+// 单次请求超时：弱网下最多等 10 秒，避免无限转圈（与 updateService 的 10 秒超时保持一致）
+const REQUEST_TIMEOUT_MS = 10_000;
+// 网络错误自动重试次数：只重试 1 次
+const NETWORK_RETRY_COUNT = 1;
+
+/** _fetch 抛出的分类错误：kind 供上层区分提示；message 保留旧文案关键字以兼容现有判断 */
+export type ApiErrorKind = "timeout" | "unauthorized" | "server" | "network" | "http";
+
+export class ApiError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly status?: number;
+
+  constructor(kind: ApiErrorKind, message: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+// 是否属于网络层错误（超时 / 断网）：这类错误重试才有意义；
+// 业务错误（已拿到 HTTP 响应，如 4xx/5xx）与调用方主动取消（AbortError）不重试
+const isRetryableNetworkError = (error: unknown): boolean =>
+  error instanceof ApiError && (error.kind === "timeout" || error.kind === "network");
+
+// 已拿到 HTTP 响应时的业务错误分类：5xx 单独归类并提示源站不可用，
+// 其余保留旧文案 `HTTP error! status: ${status}`，以便上层按状态码判断
+const toHttpError = (status: number): ApiError => {
+  if (status >= 500) {
+    return new ApiError("server", `HTTP error! status: ${status}，源站暂时不可用，请稍后重试`, status);
+  }
+  return new ApiError("http", `HTTP error! status: ${status}`, status);
+};
+
 export class API {
   public baseURL: string = "";
 
@@ -101,31 +135,84 @@ export class API {
     }
 
     // 框架默认会携带 cookie，无需手动设置
-    const response = await fetch(`${this.baseURL}${url}`, options);
+    // 网络错误（fetch 抛错/超时）自动重试 1 次；业务错误（已拿到响应，如 4xx/5xx）不重试
+    let attempt = 0;
+    while (true) {
+      try {
+        return await this._fetchAttempt(url, options);
+      } catch (error) {
+        if (attempt < NETWORK_RETRY_COUNT && isRetryableNetworkError(error)) {
+          attempt++;
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  // 单次请求（含 401 自动重登后的重试请求）：超时 + 401 处理 + 业务错误分类
+  private async _fetchAttempt(url: string, options: RequestInit): Promise<Response> {
+    const response = await this._fetchWithTimeout(url, options);
 
     if (response.status === 401) {
       // 会话过期：自动重登后重试一次（登录接口本身除外，避免循环）
       if (this.sessionRestorer && !url.startsWith("/api/login")) {
         const restored = await this.sessionRestorer();
         if (restored) {
-          const retryResponse = await fetch(`${this.baseURL}${url}`, options);
+          const retryResponse = await this._fetchWithTimeout(url, options);
           if (retryResponse.status === 401) {
-            throw new Error("UNAUTHORIZED");
+            throw new ApiError("unauthorized", "UNAUTHORIZED", 401);
           }
           if (!retryResponse.ok) {
-            throw new Error(`HTTP error! status: ${retryResponse.status}`);
+            throw toHttpError(retryResponse.status);
           }
           return retryResponse;
         }
       }
-      throw new Error("UNAUTHORIZED");
+      throw new ApiError("unauthorized", "UNAUTHORIZED", 401);
     }
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw toHttpError(response.status);
     }
 
     return response;
+  }
+
+  // 带超时的单次 fetch：调用方传入的 signal（页面取消）与内部超时共用一个 controller；
+  // 超时或断网时抛分类错误，调用方主动取消时保持原样 AbortError，不重试
+  private async _fetchWithTimeout(url: string, options: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+
+    const externalSignal = options.signal;
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    try {
+      return await fetch(`${this.baseURL}${url}`, { ...options, signal: controller.signal });
+    } catch (error) {
+      if (timedOut) {
+        throw new ApiError("timeout", "请求超时（timeout），请检查网络后重试");
+      }
+      if (error instanceof Error && error.name === "AbortError") {
+        throw error;
+      }
+      throw new ApiError("network", "Network request failed，请检查网络后重试");
+    } finally {
+      clearTimeout(timeoutId);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    }
   }
 
   async login(username?: string | undefined, password?: string): Promise<{ ok: boolean }> {
@@ -135,10 +222,10 @@ export class API {
       body: JSON.stringify({ username, password }),
     });
 
-    // 存储cookie到AsyncStorage
+    // 存储 cookie 到安全存储（expo-secure-store，失败回退 AsyncStorage）
     const cookies = response.headers.get("Set-Cookie");
     if (cookies) {
-      await AsyncStorage.setItem("authCookies", cookies);
+      await secureSet(SECURE_KEYS.AUTH_COOKIES, cookies);
     }
 
     return response.json();
@@ -148,7 +235,7 @@ export class API {
     const response = await this._fetch("/api/logout", {
       method: "POST",
     });
-    await AsyncStorage.setItem("authCookies", '');
+    await clearAuthCookies();
     return response.json();
   }
 
@@ -243,7 +330,7 @@ export class API {
     const url = `/api/search/one?q=${encodeURIComponent(query)}&resourceId=${encodeURIComponent(resourceId)}`;
     const response = await this._fetch(url, { signal });
     const { results } = await response.json();
-    return { results: results.filter((item: any) => item.title === query )};
+    return { results: results.filter((item: SearchResult) => item.title === query )};
   }
 
   async getResources(signal?: AbortSignal): Promise<ApiSite[]> {

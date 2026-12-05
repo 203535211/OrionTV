@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { View, FlatList, StyleSheet, ActivityIndicator, Modal, useTVEventHandler, HWEvent, Text } from "react-native";
 import LivePlayer from "@/components/LivePlayer";
 import { fetchAndParseM3u, getPlayableUrl, Channel } from "@/services/m3u";
@@ -30,7 +30,16 @@ export default function LiveScreen() {
   const [channelTitle, setChannelTitle] = useState<string | null>(null);
   const titleTimer = useRef<NodeJS.Timeout | null>(null);
 
-  const selectedChannelUrl = channels.length > 0 ? getPlayableUrl(channels[currentChannelIndex].url) : null;
+  const selectedChannelUrl = useMemo(
+    () => (channels.length > 0 ? getPlayableUrl(channels[currentChannelIndex].url) : null),
+    [channels, currentChannelIndex]
+  );
+
+  const showChannelTitle = useCallback((title: string) => {
+    setChannelTitle(title);
+    if (titleTimer.current) clearTimeout(titleTimer.current);
+    titleTimer.current = setTimeout(() => setChannelTitle(null), 3000);
+  }, []);
 
   useEffect(() => {
     const loadChannels = async () => {
@@ -59,22 +68,20 @@ export default function LiveScreen() {
       setIsLoading(false);
     };
     loadChannels();
-  }, [m3uUrl]);
+  }, [m3uUrl, showChannelTitle]);
 
-  const showChannelTitle = (title: string) => {
-    setChannelTitle(title);
-    if (titleTimer.current) clearTimeout(titleTimer.current);
-    titleTimer.current = setTimeout(() => setChannelTitle(null), 3000);
-  };
 
-  const handleSelectChannel = (channel: Channel) => {
-    const globalIndex = channels.findIndex((c) => c.id === channel.id);
-    if (globalIndex !== -1) {
-      setCurrentChannelIndex(globalIndex);
-      showChannelTitle(channel.name);
-      setIsChannelListVisible(false);
-    }
-  };
+  const handleSelectChannel = useCallback(
+    (channel: Channel) => {
+      const globalIndex = channels.findIndex((c) => c.id === channel.id);
+      if (globalIndex !== -1) {
+        setCurrentChannelIndex(globalIndex);
+        showChannelTitle(channel.name);
+        setIsChannelListVisible(false);
+      }
+    },
+    [channels, showChannelTitle]
+  );
 
   const changeChannel = useCallback(
     (direction: "next" | "prev") => {
@@ -86,7 +93,7 @@ export default function LiveScreen() {
       setCurrentChannelIndex(newIndex);
       showChannelTitle(channels[newIndex].name);
     },
-    [channels, currentChannelIndex]
+    [channels, currentChannelIndex, showChannelTitle]
   );
 
   const handleTVEvent = useCallback(
@@ -104,6 +111,34 @@ export default function LiveScreen() {
 
   // 动态样式
   const dynamicStyles = createResponsiveStyles(deviceType, spacing);
+
+  // 分组/频道两列 FlatList 的渲染函数固定引用，避免弹窗每次重渲染都重建全部行
+  const renderGroupItem = useCallback(
+    ({ item }: { item: string }) => (
+      <StyledButton
+        text={item}
+        onPress={() => setSelectedGroup(item)}
+        isSelected={selectedGroup === item}
+        style={dynamicStyles.groupButton}
+        textStyle={dynamicStyles.groupButtonText}
+      />
+    ),
+    [selectedGroup, dynamicStyles]
+  );
+
+  const renderChannelItem = useCallback(
+    ({ item }: { item: Channel }) => (
+      <StyledButton
+        text={item.name || "Unknown Channel"}
+        onPress={() => handleSelectChannel(item)}
+        isSelected={channels[currentChannelIndex]?.id === item.id}
+        hasTVPreferredFocus={channels[currentChannelIndex]?.id === item.id}
+        style={dynamicStyles.channelItem}
+        textStyle={dynamicStyles.channelItemText}
+      />
+    ),
+    [channels, currentChannelIndex, handleSelectChannel, dynamicStyles]
+  );
 
   const renderLiveContent = () => (
     <>
@@ -126,15 +161,7 @@ export default function LiveScreen() {
                 <FlatList
                   data={channelGroups}
                   keyExtractor={(item, index) => `group-${item}-${index}`}
-                  renderItem={({ item }) => (
-                    <StyledButton
-                      text={item}
-                      onPress={() => setSelectedGroup(item)}
-                      isSelected={selectedGroup === item}
-                      style={dynamicStyles.groupButton}
-                      textStyle={dynamicStyles.groupButtonText}
-                    />
-                  )}
+                  renderItem={renderGroupItem}
                 />
               </View>
               <View style={dynamicStyles.channelColumn}>
@@ -144,16 +171,7 @@ export default function LiveScreen() {
                   <FlatList
                     data={groupedChannels[selectedGroup] || []}
                     keyExtractor={(item, index) => `${item.id}-${item.group}-${index}`}
-                    renderItem={({ item }) => (
-                      <StyledButton
-                        text={item.name || "Unknown Channel"}
-                        onPress={() => handleSelectChannel(item)}
-                        isSelected={channels[currentChannelIndex]?.id === item.id}
-                        hasTVPreferredFocus={channels[currentChannelIndex]?.id === item.id}
-                        style={dynamicStyles.channelItem}
-                        textStyle={dynamicStyles.channelItemText}
-                      />
-                    )}
+                    renderItem={renderChannelItem}
                   />
                 )}
               </View>

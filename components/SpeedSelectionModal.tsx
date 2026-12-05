@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { View, Text, StyleSheet, Modal, FlatList } from "react-native";
 import { StyledButton } from "./StyledButton";
 import usePlayerStore from "@/stores/playerStore";
@@ -21,14 +21,33 @@ const SPEED_OPTIONS: SpeedOption[] = [
 export const SpeedSelectionModal: React.FC = () => {
   const { showSpeedModal, setShowSpeedModal, playbackRate, setPlaybackRate } = usePlayerStore();
 
-  const onSelectSpeed = (rate: number) => {
-    setPlaybackRate(rate);
-    setShowSpeedModal(false);
-  };
+  const onSelectSpeed = useCallback(
+    (rate: number) => {
+      setPlaybackRate(rate);
+      setShowSpeedModal(false);
+    },
+    [setPlaybackRate, setShowSpeedModal]
+  );
 
-  const onClose = () => {
+  const onClose = useCallback(() => {
     setShowSpeedModal(false);
-  };
+  }, [setShowSpeedModal]);
+
+  const renderSpeedItem = useCallback(
+    ({ item }: { item: SpeedOption }) => (
+      <StyledButton
+        text={item.label}
+        onPress={() => onSelectSpeed(item.rate)}
+        isSelected={playbackRate === item.rate}
+        hasTVPreferredFocus={playbackRate === item.rate}
+        style={styles.speedItem}
+        textStyle={styles.speedItemText}
+      />
+    ),
+    [playbackRate, onSelectSpeed]
+  );
+
+  const keyExtractor = useCallback((item: SpeedOption) => `speed-${item.rate}`, []);
 
   return (
     <Modal visible={showSpeedModal} transparent={true} animationType="slide" onRequestClose={onClose}>
@@ -39,17 +58,8 @@ export const SpeedSelectionModal: React.FC = () => {
             data={SPEED_OPTIONS}
             numColumns={3}
             contentContainerStyle={styles.speedList}
-            keyExtractor={(item) => `speed-${item.rate}`}
-            renderItem={({ item }) => (
-              <StyledButton
-                text={item.label}
-                onPress={() => onSelectSpeed(item.rate)}
-                isSelected={playbackRate === item.rate}
-                hasTVPreferredFocus={playbackRate === item.rate}
-                style={styles.speedItem}
-                textStyle={styles.speedItemText}
-              />
-            )}
+            keyExtractor={keyExtractor}
+            renderItem={renderSpeedItem}
           />
         </View>
       </View>

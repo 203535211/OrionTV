@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DeviceUtils } from '@/utils/DeviceUtils';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
 interface ResponsiveHeaderProps {
   title?: string;
@@ -76,7 +76,7 @@ const ResponsiveHeader: React.FC<ResponsiveHeaderProps> = ({
   );
 };
 
-const createStyles = (spacing: number, deviceType: string, insets: any) => {
+const createStyles = (spacing: number, deviceType: string, insets: EdgeInsets) => {
   const minTouchTarget = DeviceUtils.getMinTouchTargetSize();
   
   return StyleSheet.create({

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { View, StyleSheet, Alert, Platform } from "react-native";
-import { useTVEventHandler } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTVEventHandler, HWEvent } from "react-native";
+import { useSafeAreaInsets, EdgeInsets } from "react-native-safe-area-context";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { StyledButton } from "@/components/StyledButton";
@@ -209,7 +209,7 @@ export default function SettingsScreen() {
 
   // TV遥控器事件处理 - 仅在TV设备上启用
   const handleTVEvent = React.useCallback(
-    (event: any) => {
+    (event: HWEvent) => {
       if (deviceType !== "tv") return;
 
       if (event.eventType === "down") {
@@ -299,7 +299,7 @@ export default function SettingsScreen() {
   );
 }
 
-const createResponsiveStyles = (deviceType: string, spacing: number, insets: any) => {
+const createResponsiveStyles = (deviceType: string, spacing: number, insets: EdgeInsets) => {
   const isMobile = deviceType === "mobile";
   const isTablet = deviceType === "tablet";
   const isTV = deviceType === "tv";

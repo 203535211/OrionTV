@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, ScrollView } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { Home, Search, Heart, Settings, Tv, Menu, X } from 'lucide-react-native';
+import { Home, Search, Heart, Settings, Tv, Menu, X , type LucideIcon } from 'lucide-react-native';
 import { Colors } from '@/constants/Colors';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DeviceUtils } from '@/utils/DeviceUtils';
@@ -10,10 +10,13 @@ import { ThemedText } from '@/components/ThemedText';
 interface SidebarItem {
   key: string;
   label: string;
-  icon: React.ComponentType<any>;
-  route: string;
+  icon: LucideIcon;
+  route: AppRoute;
   section?: string;
 }
+
+// 应用内路由（app.json 已开启 typedRoutes，字面量联合类型可直接传给 router.push）
+type AppRoute = "/" | "/live" | "/search" | "/favorites" | "/settings";
 
 const sidebarItems: SidebarItem[] = [
   { key: 'home', label: '首页', icon: Home, route: '/', section: 'main' },
@@ -51,11 +54,11 @@ const TabletSidebarNavigator: React.FC<TabletSidebarNavigatorProps> = ({
     }
   };
 
-  const handleItemPress = (route: string) => {
+  const handleItemPress = (route: AppRoute) => {
     if (route === '/') {
       router.push('/');
     } else {
-      router.push(route as any);
+      router.push(route);
     }
     
     // 在竖屏模式下，导航后自动折叠侧边栏
@@ -64,7 +67,7 @@ const TabletSidebarNavigator: React.FC<TabletSidebarNavigatorProps> = ({
     }
   };
 
-  const isItemActive = (route: string) => {
+  const isItemActive = (route: AppRoute) => {
     if (route === '/' && pathname === '/') return true;
     if (route !== '/' && pathname === route) return true;
     return false;

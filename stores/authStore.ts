@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/services/api";
 import { LoginCredentialsManager } from "@/services/storage";
+import { getAuthCookies, clearAuthCookies } from "@/services/secureStorage";
 import { useSettingsStore, getServerConfigPromise } from "./settingsStore";
 import Toast from "react-native-toast-message";
 import Logger from "@/utils/Logger";
@@ -62,7 +62,8 @@ const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
-      const authToken = await AsyncStorage.getItem('authCookies');
+      // authCookies 走 secureStorage（SecureStore 优先，兼容旧会话回退读 AsyncStorage）。
+      const authToken = await getAuthCookies();
       if (!authToken || authToken.trim() === '') {
         if (serverConfig && serverConfig.StorageType === "localstorage") {
           const loginResult = await api.login().catch(() => {
@@ -110,7 +111,7 @@ const useAuthStore = create<AuthState>((set, get) => ({
         } catch (error) {
           // 自动登录失败，仍需用户手动输入。
           logger.warn("restoreSession auto-login failed, showing login modal.", error);
-          await AsyncStorage.removeItem("authCookies");
+          await clearAuthCookies();
           set({ isLoggedIn: false, isLoginModalVisible: true });
         }
       })().finally(() => {

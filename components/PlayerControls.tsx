@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Pause, Play, SkipForward, List, Tv, ArrowDownToDot, ArrowUpFromDot, Gauge } from "lucide-react-native";
 import { ThemedText } from "@/components/ThemedText";
@@ -13,7 +13,9 @@ interface PlayerControlsProps {
   setShowControls: (show: boolean) => void;
 }
 
-export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, setShowControls }) => {
+// 播放进度高频更新：包 memo，父组件重渲染且 props 不变时跳过，
+// 自身对 playerStore 的订阅仍会按需驱动重渲染
+export const PlayerControls: React.FC<PlayerControlsProps> = memo(({ showControls, setShowControls }) => {
   const {
     currentEpisodeIndex,
     episodes,
@@ -122,7 +124,9 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({ showControls, se
       </View>
     </View>
   );
-};
+});
+
+PlayerControls.displayName = "PlayerControls";
 
 const styles = StyleSheet.create({
   controlsOverlay: {

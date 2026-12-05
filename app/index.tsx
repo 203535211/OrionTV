@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef, useState } from "react";
+import React, { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, ActivityIndicator, FlatList, Pressable, Animated, StatusBar, Platform, BackHandler, ToastAndroid } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemedView } from "@/components/ThemedView";
@@ -18,6 +18,58 @@ import { useApiConfig, getApiConfigErrorMessage } from "@/hooks/useApiConfig";
 import { Colors } from "@/constants/Colors";
 
 const LOAD_MORE_THRESHOLD = 200;
+
+// 首页动态样式：抽到模块级工厂，组件内用 useMemo 缓存，避免每次渲染都重建 StyleSheet
+const createHomeStyles = (
+  deviceType: "mobile" | "tablet" | "tv",
+  spacing: number,
+  topInset: number
+) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      paddingTop: deviceType === "mobile" ? topInset : deviceType === "tablet" ? topInset + 20 : 40,
+    },
+    headerContainer: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: spacing * 1.5,
+      marginBottom: spacing,
+    },
+    headerTitle: {
+      fontSize: deviceType === "mobile" ? 24 : deviceType === "tablet" ? 28 : 32,
+      fontWeight: "bold",
+      paddingTop: 16,
+    },
+    rightHeaderButtons: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    iconButton: {
+      borderRadius: 30,
+      marginLeft: spacing / 2,
+    },
+    categoryContainer: {
+      paddingBottom: spacing / 2,
+    },
+    categoryListContent: {
+      paddingHorizontal: spacing,
+    },
+    categoryButton: {
+      paddingHorizontal: deviceType === "tv" ? spacing / 4 : spacing / 2,
+      paddingVertical: spacing / 2,
+      borderRadius: deviceType === "mobile" ? 6 : 8,
+      marginHorizontal: deviceType === "tv" ? spacing / 4 : spacing / 2, // TV端使用更小的间距
+    },
+    categoryText: {
+      fontSize: deviceType === "mobile" ? 14 : 16,
+      fontWeight: "500",
+    },
+    contentContainer: {
+      flex: 1,
+    },
+  });
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -137,54 +189,92 @@ export default function HomeScreen() {
     }
   }, [loading, contentData.length, fadeAnim]);
 
-  const handleCategorySelect = (category: Category) => {
-    setSelectedTag(null);
-    selectCategory(category);
-  };
-
-  const handleTagSelect = (tag: string) => {
-    setSelectedTag(tag);
-    if (selectedCategory) {
-      const categoryWithTag = { ...selectedCategory, tag: tag };
-      selectCategory(categoryWithTag);
-    }
-  };
-
-  const renderCategory = ({ item }: { item: Category }) => {
-    const isSelected = selectedCategory?.title === item.title;
-    return (
-      <StyledButton
-        text={item.title}
-        onPress={() => handleCategorySelect(item)}
-        isSelected={isSelected}
-        style={dynamicStyles.categoryButton}
-        textStyle={dynamicStyles.categoryText}
-      />
-    );
-  };
-
-  const renderContentItem = ({ item }: { item: RowItem; index: number }) => (
-    <VideoCard
-      id={item.id}
-      source={item.source}
-      title={item.title}
-      poster={item.poster}
-      year={item.year}
-      rate={item.rate}
-      progress={item.progress}
-      playTime={item.play_time}
-      episodeIndex={item.episodeIndex}
-      sourceName={item.sourceName}
-      totalEpisodes={item.totalEpisodes}
-      api={api}
-      onRecordDeleted={fetchInitialData}
-    />
+  // 动态样式：只在设备类型/间距/顶部安全区变化时重建（必须在下面用到它的回调之前声明）
+  const dynamicStyles = useMemo(
+    () => createHomeStyles(deviceType, spacing, insets.top),
+    [deviceType, spacing, insets.top]
   );
 
-  const renderFooter = () => {
+  const handleCategorySelect = useCallback(
+    (category: Category) => {
+      setSelectedTag(null);
+      selectCategory(category);
+    },
+    [selectCategory]
+  );
+
+  const handleTagSelect = useCallback(
+    (tag: string) => {
+      setSelectedTag(tag);
+      if (selectedCategory) {
+        const categoryWithTag = { ...selectedCategory, tag: tag };
+        selectCategory(categoryWithTag);
+      }
+    },
+    [selectedCategory, selectCategory]
+  );
+
+  const renderCategory = useCallback(
+    ({ item }: { item: Category }) => {
+      const isSelected = selectedCategory?.title === item.title;
+      return (
+        <StyledButton
+          text={item.title}
+          onPress={() => handleCategorySelect(item)}
+          isSelected={isSelected}
+          style={dynamicStyles.categoryButton}
+          textStyle={dynamicStyles.categoryText}
+        />
+      );
+    },
+    [selectedCategory?.title, handleCategorySelect, dynamicStyles]
+  );
+
+  // 子分类标签项渲染固定引用，避免分类行每次渲染都重建
+  const renderTagItem = useCallback(
+    ({ item, index }: { item: string; index: number }) => {
+      const isSelected = selectedTag === item;
+      return (
+        <StyledButton
+          hasTVPreferredFocus={index === 0}
+          text={item}
+          onPress={() => handleTagSelect(item)}
+          isSelected={isSelected}
+          style={dynamicStyles.categoryButton}
+          textStyle={dynamicStyles.categoryText}
+          variant="ghost"
+        />
+      );
+    },
+    [selectedTag, handleTagSelect, dynamicStyles]
+  );
+
+  // 列表项渲染函数固定引用，避免父组件每次渲染都让 FlatList 的全部可见项跟着重渲染
+  const renderContentItem = useCallback(
+    ({ item }: { item: RowItem; index: number }) => (
+      <VideoCard
+        id={item.id}
+        source={item.source}
+        title={item.title}
+        poster={item.poster}
+        year={item.year}
+        rate={item.rate}
+        progress={item.progress}
+        playTime={item.play_time}
+        episodeIndex={item.episodeIndex}
+        sourceName={item.sourceName}
+        totalEpisodes={item.totalEpisodes}
+        api={api}
+        onRecordDeleted={fetchInitialData}
+      />
+    ),
+    [fetchInitialData]
+  );
+
+  const renderFooter = useCallback(() => {
     if (!loadingMore) return null;
     return <ActivityIndicator style={{ marginVertical: 20 }} size="large" />;
-  };
+  }, [loadingMore]);
 
   // 检查是否需要显示API配置提示
   const shouldShowApiConfig = apiConfigStatus.needsConfiguration && selectedCategory && !selectedCategory.tags;
@@ -230,53 +320,6 @@ export default function HomeScreen() {
     );
   };
 
-  // 动态样式
-  const dynamicStyles = StyleSheet.create({
-    container: {
-      flex: 1,
-      paddingTop: deviceType === "mobile" ? insets.top : deviceType === "tablet" ? insets.top + 20 : 40,
-    },
-    headerContainer: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      paddingHorizontal: spacing * 1.5,
-      marginBottom: spacing,
-    },
-    headerTitle: {
-      fontSize: deviceType === "mobile" ? 24 : deviceType === "tablet" ? 28 : 32,
-      fontWeight: "bold",
-      paddingTop: 16,
-    },
-    rightHeaderButtons: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
-    iconButton: {
-      borderRadius: 30,
-      marginLeft: spacing / 2,
-    },
-    categoryContainer: {
-      paddingBottom: spacing / 2,
-    },
-    categoryListContent: {
-      paddingHorizontal: spacing,
-    },
-    categoryButton: {
-      paddingHorizontal: deviceType === "tv" ? spacing / 4 : spacing / 2,
-      paddingVertical: spacing / 2,
-      borderRadius: deviceType === "mobile" ? 6 : 8,
-      marginHorizontal: deviceType === "tv" ? spacing / 4 : spacing / 2, // TV端使用更小的间距
-    },
-    categoryText: {
-      fontSize: deviceType === "mobile" ? 14 : 16,
-      fontWeight: "500",
-    },
-    contentContainer: {
-      flex: 1,
-    },
-  });
-
   const content = (
     <ThemedView style={[commonStyles.container, dynamicStyles.container]}>
       {/* 状态栏 */}
@@ -302,20 +345,7 @@ export default function HomeScreen() {
         <View style={dynamicStyles.categoryContainer}>
           <FlatList
             data={selectedCategory.tags}
-            renderItem={({ item, index }) => {
-              const isSelected = selectedTag === item;
-              return (
-                <StyledButton
-                  hasTVPreferredFocus={index === 0}
-                  text={item}
-                  onPress={() => handleTagSelect(item)}
-                  isSelected={isSelected}
-                  style={dynamicStyles.categoryButton}
-                  textStyle={dynamicStyles.categoryText}
-                  variant="ghost"
-                />
-              );
-            }}
+            renderItem={renderTagItem}
             keyExtractor={(item) => item}
             horizontal
             showsHorizontalScrollIndicator={false}

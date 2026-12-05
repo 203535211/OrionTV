@@ -1,5 +1,5 @@
 import React, { useState, useRef, useImperativeHandle, forwardRef } from "react";
-import { View, TextInput, StyleSheet, Animated, Platform } from "react-native";
+import { View, TextInput, StyleSheet, Animated, Platform, type HWEvent, type NativeSyntheticEvent, type TextInputSelectionChangeEventData } from "react-native";
 import { useTVEventHandler } from "react-native";
 import { ThemedText } from "@/components/ThemedText";
 import { SettingsSection } from "./SettingsSection";
@@ -55,7 +55,7 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
 
     // TV遥控器事件处理
     const handleTVEvent = React.useCallback(
-      (event: any) => {
+      (event: HWEvent) => {
         if (isSectionFocused && event.eventType === "select") {
           inputRef.current?.focus();
         }
@@ -77,7 +77,7 @@ export const APIConfigSection = forwardRef<APIConfigSectionRef, APIConfigSection
     // 当用户手动移动光标或选中文本时，同步到 state（可选）
     const onSelectionChange = ({
       nativeEvent: { selection },
-    }: any) => {
+    }: NativeSyntheticEvent<TextInputSelectionChangeEventData>) => {
       setSelection(selection);
     };
 

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet, Text } from "react-native";
 import usePlayerStore from "@/stores/playerStore";
 
@@ -19,7 +19,8 @@ const formatTime = (milliseconds: number) => {
   return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 };
 
-export const SeekingBar = () => {
+// 快进/快退提示条：包 memo，父组件重渲染时跳过，自身对 playerStore 的订阅仍会按需驱动重渲染
+export const SeekingBar = memo(() => {
   const { isSeeking, seekPosition, status } = usePlayerStore();
 
   if (!isSeeking || !status?.isLoaded) {
@@ -47,7 +48,9 @@ export const SeekingBar = () => {
       </View>
     </View>
   );
-};
+});
+
+SeekingBar.displayName = "SeekingBar";
 
 const styles = StyleSheet.create({
   seekingContainer: {

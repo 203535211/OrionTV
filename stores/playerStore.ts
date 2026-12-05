@@ -84,9 +84,6 @@ const usePlayerStore = create<PlayerState>((set, get) => ({
   setVideoRef: (ref) => set({ videoRef: ref }),
 
   loadVideo: async ({ source, id, episodeIndex, position, title }) => {
-    const perfStart = performance.now();
-    logger.info(`[PERF] PlayerStore.loadVideo START - source: ${source}, id: ${id}, title: ${title}`);
-    
     let detail = useDetailStore.getState().detail;
     let episodes: string[] = [];
     
@@ -104,17 +101,10 @@ const usePlayerStore = create<PlayerState>((set, get) => ({
     });
 
     const needsDetailInit = !detail || !episodes || episodes.length === 0 || detail.title !== title;
-    logger.info(`[PERF] Detail check - needsInit: ${needsDetailInit}, hasDetail: ${!!detail}, episodesCount: ${episodes?.length || 0}`);
 
     if (needsDetailInit) {
-      const detailInitStart = performance.now();
-      logger.info(`[PERF] DetailStore.init START - ${title}`);
-      
       await useDetailStore.getState().init(title, source, id);
-      
-      const detailInitEnd = performance.now();
-      logger.info(`[PERF] DetailStore.init END - took ${(detailInitEnd - detailInitStart).toFixed(2)}ms`);
-      
+
       detail = useDetailStore.getState().detail;
       
       if (!detail) {
@@ -162,8 +152,6 @@ const usePlayerStore = create<PlayerState>((set, get) => ({
       
       logger.info(`[SUCCESS] Detail and episodes loaded - source: ${detail.source_name}, episodes: ${episodes.length}`);
     } else {
-      logger.info(`[PERF] Skipping DetailStore.init - using cached data`);
-      
       // 即使是缓存的数据，也要确保使用正确的source获取episodes
       if (detail && detail.source && detail.source !== source) {
         logger.info(`[INFO] Cached detail source "${detail.source}" differs from provided source "${source}", updating episodes`);
@@ -192,29 +180,18 @@ const usePlayerStore = create<PlayerState>((set, get) => ({
     logger.info(`[SUCCESS] Final validation passed - detail: ${detail.source_name}, episodes: ${episodes.length}`);
 
     try {
-      const storageStart = performance.now();
-      logger.info(`[PERF] Storage operations START`);
-      
       const playRecord = await PlayRecordManager.get(detail!.source, detail!.id.toString());
-      const storagePlayRecordEnd = performance.now();
-      logger.info(`[PERF] PlayRecordManager.get took ${(storagePlayRecordEnd - storageStart).toFixed(2)}ms`);
-      
+
       const playerSettings = await PlayerSettingsManager.get(detail!.source, detail!.id.toString());
-      const storageEnd = performance.now();
-      logger.info(`[PERF] PlayerSettingsManager.get took ${(storageEnd - storagePlayRecordEnd).toFixed(2)}ms`);
-      logger.info(`[PERF] Total storage operations took ${(storageEnd - storageStart).toFixed(2)}ms`);
-      
+
       const initialPositionFromRecord = playRecord?.play_time ? playRecord.play_time * 1000 : 0;
       const savedPlaybackRate = playerSettings?.playbackRate || 1.0;
-      
-      const episodesMappingStart = performance.now();
+
       const mappedEpisodes = episodes.map((ep, index) => ({
         url: ep,
         title: `第 ${index + 1} 集`,
       }));
-      const episodesMappingEnd = performance.now();
-      logger.info(`[PERF] Episodes mapping (${episodes.length} episodes) took ${(episodesMappingEnd - episodesMappingStart).toFixed(2)}ms`);
-      
+
       set({
         isLoading: false,
         currentEpisodeIndex: episodeIndex,
@@ -224,16 +201,9 @@ const usePlayerStore = create<PlayerState>((set, get) => ({
         introEndTime: playRecord?.introEndTime || playerSettings?.introEndTime,
         outroStartTime: playRecord?.outroStartTime || playerSettings?.outroStartTime,
       });
-      
-      const perfEnd = performance.now();
-      logger.info(`[PERF] PlayerStore.loadVideo COMPLETE - total time: ${(perfEnd - perfStart).toFixed(2)}ms`);
-      
     } catch (error) {
       logger.debug("Failed to load play record", error);
       set({ isLoading: false });
-      
-      const perfEnd = performance.now();
-      logger.info(`[PERF] PlayerStore.loadVideo ERROR - total time: ${(perfEnd - perfStart).toFixed(2)}ms`);
     }
   },
 
@@ -556,16 +526,6 @@ export const selectCurrentEpisode = (state: PlayerState) => {
     // 确保episode有有效的URL
     if (episode && episode.url && episode.url.trim() !== "") {
       return episode;
-    } else {
-      // 仅在调试模式下打印
-      if (__DEV__) {
-        logger.debug(`[PERF] selectCurrentEpisode - episode found but invalid URL: ${episode?.url}`);
-      }
-    }
-  } else {
-    // 仅在调试模式下打印
-    if (__DEV__) {
-      logger.debug(`[PERF] selectCurrentEpisode - no valid episode: episodes.length=${state.episodes?.length}, currentIndex=${state.currentEpisodeIndex}`);
     }
   }
   return undefined;
