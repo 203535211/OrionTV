@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { remoteControlService } from '@/services/remoteControlService';
+import Toast from 'react-native-toast-message';
 import Logger from '@/utils/Logger';
 
 const logger = Logger.withTag('RemoteControlStore');
@@ -47,10 +48,25 @@ export const useRemoteControlStore = create<RemoteControlState>((set, get) => ({
       const url = await remoteControlService.startServer();
       logger.info('Server started, URL:', url);
       set({ isServerRunning: true, serverUrl: url, error: null });
-    } catch {
-      const errorMessage = '启动失败，请强制退应用后重试。';
+    } catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      // 没开 Wi-Fi / 在用流量：直接把原因告诉用户，并弹提示让去开 Wi-Fi，
+      // 不要笼统报“启动失败”，否则用户不知道该干什么。
+      const isWifiError =
+        message.includes('Wi-Fi') || message.includes('WiFi') || message.includes('流量');
+      const errorMessage = isWifiError
+        ? message
+        : '启动失败，请强制退应用后重试。';
       logger.error('Failed to start server:', errorMessage);
       set({ error: errorMessage });
+      if (isWifiError) {
+        Toast.show({
+          type: 'error',
+          text1: '需要连接 Wi-Fi',
+          text2: '请先开启无线网络，再重新开启远程输入',
+          visibilityTime: 4000,
+        });
+      }
     }
   },
 

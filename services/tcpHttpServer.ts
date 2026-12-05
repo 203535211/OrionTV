@@ -146,7 +146,12 @@ class TCPHttpServer {
     }
 
     if (!ipAddress) {
-      throw new Error('无法获取IP地址，请确认设备已连接到WiFi或以太网。');
+      // 没有 Wi-Fi / 有线网 IP 就起不来：流量下拿不到局域网地址，
+      // 手机也连不进来，直接告诉用户去开 Wi-Fi，不要报笼统的启动失败。
+      if (netState.type === 'cellular') {
+        throw new Error('当前正在使用流量，远程输入需要 Wi-Fi 才能用。请先开启无线网络，连接到和手机同一个 Wi-Fi，再重新开启远程输入。');
+      }
+      throw new Error('未连接到 Wi-Fi，远程输入需要 Wi-Fi 才能用。请先开启无线网络，连接到和手机同一个 Wi-Fi，再重新开启远程输入。');
     }
 
     if (this.isRunning) {
